@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Himal Gear support</title>
+<style>
+:root{--ink:#1c2b2a;--muted:#5b6b69;--line:#d5dedb;--bg:#eef3f1;--card:#fff;--brand:#0f5c55;--warn:#8a4b08;--warnbg:#fdf1df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100dvh;display:grid;grid-template-columns:300px 1fr}
+aside{padding:24px;border-right:1px solid var(--line);overflow:auto}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:28px 0 8px}
+p{margin:0}.muted{color:var(--muted);font-size:14px}ul{list-style:none;margin:0;padding:0;font-size:14px}li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}#log{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:620px;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere}
+.user{align-self:flex-end;background:var(--brand);color:#fff;border:0}.handoff{background:var(--warnbg);color:var(--warn);border-color:#efd3a8}
+details{margin-top:8px;font-size:14px;color:var(--muted)}summary{cursor:pointer;color:var(--brand)}
+form{display:flex;gap:8px;padding:16px 24px;border-top:1px solid var(--line);background:var(--card)}
+input[type=text]{flex:1;min-width:0;padding:12px;border:1px solid #8fa19d;border-radius:8px;font:inherit}
+button{padding:10px 18px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;cursor:pointer}button:disabled{opacity:.5}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.try button{background:none;color:var(--brand);border:1px solid var(--brand);padding:6px 12px;font-size:14px}
+:focus-visible{outline:3px solid #e0a030;outline-offset:2px}input[type=file]{width:100%;font-size:14px}
+@media(max-width:720px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{border-right:0;border-bottom:1px solid var(--line);max-height:34dvh;padding:16px}#log,form{padding:16px}h2{margin-top:16px}}
+</style></head><body>
+<aside><h1>Himal Gear support</h1><p class="muted">Demo shop. Answers come only from the documents below.</p>
+<h2>Documents</h2><ul id="docs"></ul>
+<h2><label for="file">Add a document</label></h2><input id="file" type="file" accept=".pdf,.docx,.txt,.md,.html,.htm"><p id="up" class="muted" role="status"></p>
+<h2>Handed to the support team</h2><ul id="tickets"></ul><p id="mode" class="muted" style="margin-top:24px"></p></aside>
+<main><div id="log" aria-live="polite"></div>
+<form id="f"><input id="q" type="text" maxlength="2000" aria-label="Your question" placeholder="Ask about returns, shipping or your order" autocomplete="off"><button>Send</button></form></main>
+<script>
+const $=i=>document.getElementById(i),company="demo",conversation=Math.random().toString(36).slice(2);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const add=e=>{$("log").append(e);$("log").scrollTop=1e9;return e};
+async function api(u,o={}){const k=sessionStorage.getItem("adminKey");if(k)o.headers={...o.headers,"X-Admin-Key":k};
+ const r=await fetch(u,o),j=await r.json();if(!r.ok)throw Error(typeof j.detail=="string"?j.detail:"Request failed");return j}
+async function side(){try{const d=await api("/api/documents?company="+company);$("docs").replaceChildren(...(d.length?d.map(x=>el("li","",x.source)):[el("li","muted","No documents yet. Add one below.")]));
+ const t=await api("/api/tickets?company="+company);$("tickets").replaceChildren(...(t.length?t.slice(0,8).map(x=>el("li","",`#${x.id} ${x.question}`)):[el("li","muted","Nothing yet.")]))}catch(e){$("up").textContent=e.message}}
+async function ask(q){add(el("div","m user",q));const w=add(el("div","m muted","Checking the documents…"));$("f").lastElementChild.disabled=true;
+ try{const r=await api("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({company,conversation,message:q})});
+  const m=el("div","m"+(r.escalated?" handoff":""),r.answer);for(const s of r.sources){const d=el("details");d.append(el("summary","",`[${s.number}] ${s.file}${s.location?", "+s.location:""}`),el("p","",s.text));m.append(d)}w.replaceWith(m)
+ }catch(e){w.textContent="Something went wrong: "+e.message}$("f").lastElementChild.disabled=false;$("log").scrollTop=1e9;side()}
+$("f").onsubmit=e=>{e.preventDefault();const q=$("q").value.trim();if(q){$("q").value="";ask(q)}};
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("up").textContent="Reading "+f.name+"…";const b=new FormData();b.append("company",company);b.append("file",f);
+ try{await api("/api/documents",{method:"POST",body:b});$("up").textContent=f.name+" added."}catch(x){$("up").textContent=x.message}e.target.value="";side()};
+const hi=add(el("div","m","Hi! What can I help you with?")),t=el("div","try");
+for(const q of["Can I get a refund on sale items?","What does error HG-204 mean?","Do you offer student discounts?"]){const b=el("button","",q);b.type="button";b.onclick=()=>ask(q);t.append(b)}hi.append(t);
+api("/api/status").then(s=>$("mode").textContent=s.llm=="none"?"Quote mode: no AI model connected, so answers are quoted from the documents.":"AI model: "+s.llm);side();
+</script></body></html>
